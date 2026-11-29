@@ -32,7 +32,7 @@ const falhar = (m) => { console.error('FALHA:', m); process.exit(1); };
   await page.waitForFunction(() => Editor.store.estado().doc.elementos.length > 0);
   await page.keyboard.press('Control+Enter');                       // atalho = botão
   await page.waitForSelector('#dialogo-solver-corpo button.pri:has-text("Calcular")');
-  await page.selectOption('#dialogo-solver-corpo select', 'exato');
+  await page.selectOption('#dialogo-solver-corpo select', 'completa');
   const t0 = Date.now();
   await page.click('#dialogo-solver-corpo button.pri:has-text("Calcular")');
   await page.waitForSelector('#dialogo-solver-corpo .solver-girando', { timeout: 10000 });

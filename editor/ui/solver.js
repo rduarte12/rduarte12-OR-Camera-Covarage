@@ -15,13 +15,13 @@
 (function () {
   'use strict';
   const E = (globalThis.Editor = globalThis.Editor || {});
-  const MODOS = [['exato', 'exato (fronteira completa)'], ['balanceada', 'só a solução balanceada'],
+  const MODOS = [['completa', 'varredura completa (fronteira de Pareto)'], ['sfo', 'busca binária: só a Solução Factível Otimizada'],
                  ['grade', 'grade de orçamentos']];
-  const ROTULO_DESTAQUE = { maior_cobertura: 'maior cobertura', balanceada: 'balanceada', menor_orcamento: 'menor orçamento' };
+  const ROTULO_DESTAQUE = { maior_cobertura: 'maior cobertura', sfo: 'Solução Factível Otimizada', menor_orcamento: 'menor orçamento' };
   const POLL_MS = 1000;
   const viaServidor = () => location.protocol === 'http:' || location.protocol === 'https:';
   let timer = null, store = null;
-  const opcoes = { modo: 'exato', processos: '', limite_tempo: '' };
+  const opcoes = { modo: 'completa', limite_tempo: '' };
 
   async function api(caminho, corpo) {
     const r = await fetch(caminho, corpo === undefined ? { cache: 'no-store' }
@@ -38,6 +38,8 @@
   const $ = (id) => document.getElementById(id);
   const h = (...a) => E.comum.h(...a);
   const fmt = (x, d = 3) => (x === '' || x == null ? '—' : E.comum.fmt(Number(x), d));
+  /** Custo em reais: inteiro sem casas; decimal (centavos) com 2 casas. */
+  const fmtC = (x) => fmt(x, Number.isInteger(Number(x)) ? 0 : 2);
 
   function corpo(...filhos) { $('dialogo-solver-corpo').replaceChildren(h('h4', null, 'Calcular fronteira custo × cobertura'), ...filhos.flat().filter((f) => f != null)); }
 
@@ -57,8 +59,6 @@
     const erros = E.validacao.validar(doc).filter((p) => p.nivel === 'erro');
     const sel = h('select.in', { onchange: (ev) => { opcoes.modo = ev.target.value; } },
       MODOS.map(([v, r]) => h('option', { value: v, selected: v === opcoes.modo }, r)));
-    const proc = h('input.in', { type: 'number', min: 1, step: 1, value: opcoes.processos, placeholder: 'sequencial',
-      oninput: (ev) => { opcoes.processos = ev.target.value; } });
     const lim = h('input.in', { type: 'number', min: 1, step: 1, value: opcoes.limite_tempo, placeholder: 'do solver.yaml',
       oninput: (ev) => { opcoes.limite_tempo = ev.target.value; } });
     corpo(
@@ -69,7 +69,6 @@
         '. O editor envia o mesmo JSON de "Exportar" ao servidor, que roda ', h('code', null, 'scripts/rodar_fronteira.py'), '.'),
       h('div.solver-form', null,
         campo('Modo', sel, '--modo'),
-        campo('Processos', proc, '--processos: orçamentos em paralelo (balanceada). Vazio = sequencial'),
         campo('Limite por PLI (s)', lim, '--limite-tempo: segundos por P(B)/Q. Vazio = configs/solver.yaml')),
       h('div.dialogo-botoes', null,
         h('button.btn.pri', { type: 'button', disabled: erros.length > 0, onclick: iniciar }, '▶ Calcular')));
@@ -82,7 +81,6 @@
     catch (e) { return telaFormulario(`Não foi possível gerar a instância: ${e.message}`); }
     const sha256 = E.exportar.sha256(texto);
     const op = { modo: opcoes.modo };
-    if (opcoes.processos !== '') op.processos = Number(opcoes.processos);
     if (opcoes.limite_tempo !== '') op.limite_tempo = Number(opcoes.limite_tempo);
     try {
       const t = await api('/api/fronteira', { instancia_texto: texto, sha256, opcoes: op });
@@ -111,7 +109,7 @@
   }
 
   // ---------- resultado: destaques, escolha de ponto, mapa e câmeras por tipo ----------
-  const ORDEM_DESTAQUE = ['menor_orcamento', 'balanceada', 'cobertura_alfa', 'maior_cobertura'];
+  const ORDEM_DESTAQUE = ['menor_orcamento', 'sfo', 'cobertura_alfa', 'maior_cobertura'];
   const rotuloDestaque = (k, r) => (k === 'cobertura_alfa'
     ? `cobertura ≥ ${fmt(100 * (r.alfa_C ?? 0.99), 0)}% da máxima` : ROTULO_DESTAQUE[k] || k);
   const papeis = (p, r) => String(p.destaque || '').split('+').filter(Boolean).map((k) => rotuloDestaque(k, r));
@@ -125,7 +123,7 @@
       h('tbody', null, pontos.map((p) => h('tr', {
         class: [p.destaque ? 'destaque' : '', String(p.iteracao) === String(sel.it) ? 'selecionado' : ''].join(' ').trim() || null,
         title: 'Clique para ver o mapa e as câmeras deste ponto', onclick: () => aoClicar(p.iteracao) },
-        h('td', null, fmt(p.B, 0)), h('td', null, fmt(p.custo_f2, 0)), h('td', null, fmt(p.cobertura_f1, 4)),
+        h('td', null, fmtC(p.B)), h('td', null, fmtC(p.custo_f2)), h('td', null, fmt(p.cobertura_f1, 4)),
         h('td', null, fmt(p.cobertura_vis_f1vis, 4)), h('td', null, p.n_cameras), h('td', null, p.status_P),
         h('td', null, papeis(p, r).join(' = '))))));
   }
@@ -156,13 +154,13 @@
     const cabTab = h('thead', null, h('tr', null, ['#', 'ponto (x; y)', 'região', 'ângulo θ', 'outras câmeras no mesmo ponto'].map((c) => h('th', null, c))));
     return h('div.solver-cameras', null,
       h('h5', null, `Câmeras instaladas: ${cams.length}`, fixas.length ? ` + ${fixas.length} fixa(s)` : '',
-        cams.length && cams[0].custo != null ? ` · custo das escolhidas ${fmt(custoTot, 0)}` : ''),
+        cams.length && cams[0].custo != null ? ` · custo das escolhidas ${fmtC(custoTot)}` : ''),
       cams.length === 0 ? h('p', null, 'Nenhuma câmera escolhida neste ponto.') : null,
       ordenados.map(([nome, g]) => {
         const tp = tipos[g.t];
         return h('details.solver-tipo', null,
           h('summary', null, h('b', null, nome), ` — ${g.cams.length} câmera(s)`,
-            tp ? h('span.solver-suave', null, ` · FOV ${fmt(tp.fov, 0)}° · alcance ${fmt(tp.alcance, 2)}${un} · custo unitário ${fmt(tp.custo, 0)}`) : null),
+            tp ? h('span.solver-suave', null, ` · FOV ${fmt(tp.fov, 0)}° · alcance ${fmt(tp.alcance, 2)}${un} · custo unitário ${fmtC(tp.custo)}`) : null),
           h('table.solver-tabela', null, cabTab.cloneNode(true),
             h('tbody', null, g.cams.slice().sort((a, b) => a.posicao - b.posicao || a.theta - b.theta).map(linhaTab))));
       }),
@@ -181,15 +179,15 @@
 
   function telaResultado(t) {
     const r = t.resultado, u = (n) => `${r.url}/${n}?v=${t.id}`;
-    const bal = r.pontos.find((p) => String(p.destaque || '').split('+').includes('balanceada'));
+    const bal = r.pontos.find((p) => String(p.destaque || '').split('+').includes('sfo'));
     const porIt = new Map(r.pontos.map((p) => [String(p.iteracao), p]));
     const dest = r.destaques || {};
     if (sel.id !== t.id) {
-      const padrao = (dest.balanceada || dest.cobertura_alfa || dest.maior_cobertura || {}).iteracao ?? (r.pontos[0] || {}).iteracao;
+      const padrao = (dest.sfo || dest.cobertura_alfa || dest.maior_cobertura || {}).iteracao ?? (r.pontos[0] || {}).iteracao;
       sel = { id: t.id, it: padrao == null ? null : String(padrao) };
     }
     const ordenados = r.pontos.slice().sort((a, b) => Number(a.custo_f2) - Number(b.custo_f2) || Number(a.cobertura_f1) - Number(b.cobertura_f1));
-    const descr = (p) => `custo ${fmt(p.custo_f2, 0)} · ${pct(p.cobertura_f1)} · ${p.n_cameras} câmera(s)` +
+    const descr = (p) => `custo ${fmtC(p.custo_f2)} · ${pct(p.cobertura_f1)} · ${p.n_cameras} câmera(s)` +
       (papeis(p, r).length ? ` — ${papeis(p, r).join(' = ')}` : '') + (p.status_P === '-' ? ((r.cameras_fixas || []).length ? ' — só as fixas' : ' — sem câmeras') : '');
     const painel = h('div.solver-detalhe#solver-detalhe');
 
@@ -221,8 +219,8 @@
       const d = dest[k];
       return h('button.btn.solver-dest', { type: 'button', onclick: () => escolher(d.iteracao),
         title: k === 'cobertura_alfa' ? (r.cobertura_alfa_exato ? 'menor custo provado (fronteira exata ou Q(α·F) ótimo)'
-          : 'menor custo entre os pontos avaliados (limite superior: use o modo exato para o mínimo provado)') : '' },
-        h('b', null, rotuloDestaque(k, r)), h('br'), `custo ${fmt(d.custo, 0)} · ${pct(d.f1)}`);
+          : 'menor custo entre os pontos avaliados (limite superior: use o modo completa para o mínimo provado)') : '' },
+        h('b', null, rotuloDestaque(k, r)), h('br'), `custo ${fmtC(d.custo)} · ${pct(d.f1)}`);
     });
     const tab = tabela(r.pontos, r, escolher);
     tab.classList.add('pontos');
@@ -232,15 +230,15 @@
     return [
       h('p.solver-ok', null, `Concluído em ${fmt(t.duracao_s, 1)} s · modo ${r.modo} · ${r.pontos.length} pontos · `,
         r.fronteira_exata ? 'fronteira exata' : 'não é a fronteira completa', ' · hash dos dados ', h('code', null, r.hash_dados)),
-      r.modo === 'balanceada' && bal ? h('p.solver-resposta', null, h('b', null, 'Solução balanceada: '),
-        `custo ${fmt(bal.custo_f2, 0)}, cobertura ${fmt(100 * bal.cobertura_f1, 1)}% com ${bal.n_cameras} câmera(s). `,
+      r.modo === 'sfo' && bal ? h('p.solver-resposta', null, h('b', null, 'Solução Factível Otimizada: '),
+        `custo ${fmtC(bal.custo_f2)}, cobertura ${fmt(100 * bal.cobertura_f1, 1)}% com ${bal.n_cameras} câmera(s). `,
         'Os demais pontos do gráfico e da tabela são só os orçamentos que a busca avaliou para chegar nela; ',
-        'para a curva completa, use o modo exato.') : null,
-      !r.fronteira_exata && r.modo !== 'balanceada' ? h('p.solver-resposta', null,
-        `Modo ${r.modo}: os pontos são os orçamentos avaliados, não a fronteira completa (para ela, use o modo exato).`) : null,
+        'para a curva completa, use o modo completa.') : null,
+      !r.fronteira_exata && r.modo !== 'sfo' ? h('p.solver-resposta', null,
+        `Modo ${r.modo}: os pontos são os orçamentos avaliados, não a fronteira completa (para ela, use o modo completa).`) : null,
       alfa ? h('p.solver-resposta', null, h('b', null, `Cobertura quase total (≥ ${fmt(100 * (r.alfa_C ?? 0.99), 0)}% da máxima): `),
-        `custo ${fmt(alfa.custo, 0)}, cobertura ${pct(alfa.f1)}`,
-        dest.maior_cobertura ? ` (a máxima, ${pct(dest.maior_cobertura.f1)}, custa ${fmt(dest.maior_cobertura.custo, 0)})` : '',
+        `custo ${fmtC(alfa.custo)}, cobertura ${pct(alfa.f1)}`,
+        dest.maior_cobertura ? ` (a máxima, ${pct(dest.maior_cobertura.f1)}, custa ${fmtC(dest.maior_cobertura.custo)})` : '',
         r.cobertura_alfa_exato ? '. Custo mínimo provado.' : '. Menor custo entre os pontos avaliados (limite superior).') : null,
       h('img.solver-fig', { src: u('fronteira.png'), alt: 'fronteira de Pareto' }),
       h('h4', null, 'Opções'),

@@ -1,17 +1,22 @@
 """Laço ε-restrito sobre o orçamento, em ordem decrescente.
 
-Modo "exato" (padrão):
+Modo "completa" (varredura completa, padrão):
     1. Δc <- mdc(K_t); B <- +inf.
     2. Resolver P(B) -> f̂. Se f̂ = 0, registrar (0, 0) e parar.
     3. Resolver Q(f̂) -> (x*, f₂*). Registrar (f₂*, f₁(x*)).
     4. B <- f₂* - Δc. Se B < min_t K_t, registrar (0, 0) e parar. Senão, voltar ao passo 2.
+    A fronteira é a de Pareto completa do modelo discretizado (malha h, ângulos Δθ) desde que
+    todo P(B) e Q termine com status ótimo (GLPK, mip_gap 1e-6); se algum subproblema bater o
+    limite de tempo, o ponto correspondente é só a melhor solução encontrada (Fronteira.exata()).
+
+Modo "sfo" (Solução Factível Otimizada): busca binária adaptada do orçamento, com poda; ver _sfo.
 
 Modo "grade": B_k = k·C_max/n, k = 1..n-1, onde C_max é o custo do ponto de maior cobertura.
 Devolve um subconjunto da fronteira exata.
 
 Câmeras fixas: custos e coberturas são TOTAIS (incluem as fixas). O ponto (0, 0)
 vira o ponto base (c₀, f₀) = (custo_fixo, w_fixo/W): o laço para quando f̂ <= f₀ ou
-B < c₀ + min K_t, a balanceada começa no intervalo [c₀, ...] e o modo grade usa
+B < c₀ + min K_t, a SFO começa no intervalo [c₀, ...] e o modo grade usa
 B_k = c₀ + k·(C_max - c₀)/n. Sem fixas, c₀ = f₀ = 0.
 """
 from __future__ import annotations
@@ -44,15 +49,15 @@ class Fronteira:
     n_P: int = 0                            # nº de P(B) resolvidos (B&B)
     n_Q: int = 0                            # nº de Q(f̂, B) resolvidos
     info: dict = field(default_factory=dict)  # dados específicos do modo (ex.: C usado)
-    alfa_C: float = ALFA_C                  # referência da balanceada (pos/destaques.py)
+    alfa_C: float = ALFA_C                  # referência da SFO (pos/destaques.py)
 
     def ordenada(self) -> list[PontoFronteira]:
         """Pontos por custo crescente."""
         return sorted(self.pontos, key=lambda p: (p.f2, p.f1))
 
     def exata(self) -> bool:
-        """True se todos os P(B) e Q terminaram com status ótimo e modo exato."""
-        return self.modo == "exato" and all(
+        """True se todos os P(B) e Q terminaram com status ótimo e modo completa."""
+        return self.modo == "completa" and all(
             p.status_P == "otimo" and p.status_Q in ("otimo", "nao_resolvido")
             for p in self.pontos if p.status_P != "-")
 
@@ -74,7 +79,7 @@ def _resolver_ponto(modelo: ModeloCobertura, B: float, cfg: ConfigSolver, it: in
                     com_Q: bool = True,
                     cont: _Contador | None = None) -> PontoFronteira | None:
     """Passos 2–3 para um orçamento B. Devolve None se f̂ = f₀ (só as fixas; 0 sem fixas).
-    Sem Q (com_Q=False, pontos intermediários da balanceada), x* = solução de P(B): pode ser
+    Sem Q (com_Q=False, pontos intermediários da SFO), x* = solução de P(B): pode ser
     fracamente dominada (mesma cobertura com custo maior que o mínimo)."""
     dados = modelo.dados
     cont = cont or _Contador()
@@ -115,13 +120,12 @@ def mdc_custos(dados: DadosCobertura) -> int:
     return int(reduce(math.gcd, np.unique(dados.custo).tolist()))
 
 
-def fronteira_epsilon(dados: DadosCobertura, cfg: ConfigSolver | None = None, modo: str = "exato",
+def fronteira_epsilon(dados: DadosCobertura, cfg: ConfigSolver | None = None, modo: str = "completa",
                       n_grade: int = 20,
                       max_iteracoes: int = 10_000,
-                      processos: int | None = None,
                       alfa_C: float = ALFA_C) -> Fronteira:
-    """modo: "exato" | "grade" | "balanceada" (ver _balanceada).
-    Exato e grade resolvem Q em todo ponto; a balanceada só na referência."""
+    """modo: "completa" | "grade" | "sfo" (ver _sfo).
+    Completa e grade resolvem Q em todo ponto; a SFO só na referência."""
     cfg = cfg or ConfigSolver()
     cont = _Contador()
     t0 = time.perf_counter()
@@ -135,11 +139,9 @@ def fronteira_epsilon(dados: DadosCobertura, cfg: ConfigSolver | None = None, mo
     pontos: list[PontoFronteira] = []
     avisos: list[str] = []
     nulo = lambda it, B: _ponto_nulo(it, B, dados)  # noqa: E731
-    info: dict = {}  # preenchido só por balanceada / busca paralela; vazio nos demais modos
-    if processos is not None and modo != "balanceada":
-        avisos.append(f"--processos={processos} ignorado no modo {modo} (só balanceada)")
+    info: dict = {}  # preenchido só pelo modo sfo; vazio nos demais modos
 
-    if modo == "exato":
+    if modo == "completa":
         B, it = INF, 1
         while it <= max_iteracoes:
             p = _resolver_ponto(modelo, B, cfg, it, cont=cont)
@@ -171,15 +173,8 @@ def fronteira_epsilon(dados: DadosCobertura, cfg: ConfigSolver | None = None, mo
                     vistos[p.f2] = p
             pontos = _nao_dominados(list(vistos.values())) + [nulo(n_grade + 1, float(c0))]
             avisos.append("modo grade: subconjunto da fronteira exata")
-    elif modo == "balanceada" and processos is not None:
-        from .paralelo import busca_paralela
-        achados, nP, nQ = busca_paralela(
-            modelo, cfg, dc, processos=processos,
-            max_iteracoes=max_iteracoes, info=info, avisos=avisos, alfa_C=alfa_C)
-        cont.P, cont.Q = nP, nQ
-        pontos = (_nao_dominados(achados) if achados else []) + [nulo(nP + 1, float(c0))]
-    elif modo == "balanceada":
-        pontos = _balanceada(modelo, cfg, dc, cont, avisos, max_iteracoes, info, alfa_C)
+    elif modo == "sfo":
+        pontos = _sfo(modelo, cfg, dc, cont, avisos, max_iteracoes, info, alfa_C)
     else:
         raise ValueError(modo)
 
@@ -218,7 +213,7 @@ def origem_C(exato: bool, alfa_C: float) -> str:
 
 def _pontos_iniciais(modelo: ModeloCobertura, cfg: ConfigSolver, cont: _Contador,
                      alfa_C: float, avisos: list[str]):
-    """Pontos de partida da busca da balanceada, todos com Q (custo mínimo provado):
+    """Pontos de partida da busca da SFO, todos com Q (custo mínimo provado):
       - maior cobertura: P(∞) + Q(F);
       - referência (C_α, f_α): Q(α·F) sem orçamento + P(C_α) (ponto_alfa);
       - menor orçamento: P(c₀ + min K_t) + Q.
@@ -252,12 +247,12 @@ def _pontos_iniciais(modelo: ModeloCobertura, cfg: ConfigSolver, cont: _Contador
     return pontos, abertos, F, p_max, ref_exata, it
 
 
-def _balanceada(modelo: ModeloCobertura, cfg: ConfigSolver, dc: int,
-                cont: _Contador, avisos: list[str], max_iteracoes: int,
-                info: dict, alfa_C: float = ALFA_C) -> list[PontoFronteira]:
-    """Busca só a solução balanceada: bissecção do orçamento com poda.
+def _sfo(modelo: ModeloCobertura, cfg: ConfigSolver, dc: int,
+         cont: _Contador, avisos: list[str], max_iteracoes: int,
+         info: dict, alfa_C: float = ALFA_C) -> list[PontoFronteira]:
+    """Busca só a Solução Factível Otimizada: bissecção do orçamento com poda.
 
-    A balanceada maximiza g(c, f) = f/f_α - c/C_α (pos/destaques.py), com (C_α, f_α) = ponto
+    A SFO maximiza g(c, f) = f/f_α - c/C_α (pos/destaques.py), com (C_α, f_α) = ponto
     mais barato com cobertura >= α·F (F = cobertura máxima). Num intervalo [a, b] com z*(a),
     z*(b) conhecidos, todo ponto ainda não encontrado tem custo >= a + Δc e cobertura <= z*(b):
         g <= z*(b)/f_α - (a + Δc)/C_α        (limite superior do intervalo).
@@ -320,7 +315,7 @@ def _balanceada(modelo: ModeloCobertura, cfg: ConfigSolver, dc: int,
         "F": F, "alfa_C": alfa_C, "C_usado": float(r.f2), "f_ref": r.f1,
         "C_P_infinito": p_max.f2, "historico_C": historico_C,
         "C_origem": origem_C(ref_exata, alfa_C),
-        "balanceada": {"custo": pb.f2, "f1": pb.f1, "g": g(pb, r)},
+        "sfo": {"custo": pb.f2, "f1": pb.f1, "g": g(pb, r)},
         "abertos_ao_fim": len(abertos),
     })
     return _nao_dominados(pontos) + [_ponto_nulo(it + 1, c0, dados)]

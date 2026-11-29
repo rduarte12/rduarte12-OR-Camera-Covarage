@@ -2,7 +2,7 @@
  * Parâmetros da instância (`instancia`): nome, h, Δθ, perfil do solver, seed e a TABELA DE TIPOS DE
  * CÂMERA (adicionar / editar / remover). Cada alteração = um `definir_instancia{campos}`.
  * Renomear ou remover um tipo usado por câmeras fixas pergunta antes e atualiza/avisa essas câmeras.
- * Restrições exibidas aqui são as de V12 (fov ∈ (0, 360], alcance > 0, custo inteiro > 0); a validação do
+ * Restrições exibidas aqui são as de V12 (fov ∈ (0, 360], alcance > 0, custo > 0 com até 2 casas decimais); a validação do
  * núcleo continua sendo a autoridade (e o Python, no fim).
  */
 (function () {
@@ -43,10 +43,10 @@
         if (!erro) for (const f of fixasDoTipo(store.estado().doc, antigo)) C.despachar(store, { tipo: 'atualizar_elemento', id: f.id, campos: { camera: nome } });
         return erro;
       }
-      const v = campo === 'custo' ? C.lerInteiro(texto) : C.lerNumero(texto);
+      const v = C.lerNumero(texto);
       if (campo === 'fov' && !(v > 0 && v <= 360)) return 'FOV em (0, 360] graus';
       if (campo === 'alcance' && !(v > 0)) return 'alcance > 0 (m)';
-      if (campo === 'custo' && !(v > 0)) return 'custo inteiro > 0';
+      if (campo === 'custo' && !(v > 0 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6)) return 'custo > 0, até 2 casas decimais';
       t[campo] = v;
       return desp({ tipos });
     }

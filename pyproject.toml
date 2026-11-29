@@ -1,6 +1,6 @@
 [project]
 name = "cobertura-cameras"
-version = "0.6.0"
+version = "0.7.0"
 description = "Cobertura 2D biobjetivo por câmeras: fronteira custo × cobertura via ε-restrito + PLI (GLPK)"
 requires-python = ">=3.11"
 dependencies = [

@@ -78,6 +78,7 @@ def preprocessar(origem: str | Path | Instancia, usar_cache: bool = True,
         kappa=pos.kappa, theta_de_j=cfg.theta[m],
         meta={"origem": "instancia", "instancia": inst.nome, "hash_instancia": inst.hash(),
               "h": inst.h, "delta_theta": inst.delta_theta, "seed": inst.seed,
+              "escala_custo": inst.escala_custo,
               "tipos": [dict(nome=tp.nome, fov=tp.fov, alcance=tp.alcance, custo=tp.custo)
                         for tp in inst.tipos],
               "n_posicoes_quina": int(pos.quina.sum()),

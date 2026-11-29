@@ -20,7 +20,7 @@ const C = '#dialogo-solver-corpo';
   const btnCalc = `${C} button.pri:has-text("Calcular")`;
   await page.waitForSelector(`${btnCalc}, ${C} .solver-ok`);
   if (!(await page.$(btnCalc))) await page.click(`${C} button.pri:has-text("Novo cálculo")`);   // resultado anterior aberto
-  await page.selectOption(`${C} select`, 'exato');
+  await page.selectOption(`${C} select`, 'completa');
   await page.click(btnCalc);
   await page.waitForSelector(`${C} .solver-ok, ${C} .solver-erro`, { timeout: 900000 });
   if (await page.$(`${C} .solver-erro`)) falhar(await page.textContent(C));
@@ -36,7 +36,7 @@ const C = '#dialogo-solver-corpo';
     await page.waitForSelector(`${C} .solver-detalhe img[alt="mapa do ponto ${it}"]`, { timeout: 120000 });
     await page.waitForFunction(() => [...document.querySelectorAll('#solver-detalhe img')].every((i) => i.complete && i.naturalWidth > 0));
   };
-  await esperaMapa(est.destaques.balanceada.iteracao);
+  await esperaMapa(est.destaques.sfo.iteracao);
   const outro = est.pontos.find((p) => !p.destaque && Number(p.n_cameras) > 1) || est.pontos.find((p) => !p.destaque);
   await page.selectOption('#solver-lista-pontos', String(outro.iteracao));
   await esperaMapa(outro.iteracao);

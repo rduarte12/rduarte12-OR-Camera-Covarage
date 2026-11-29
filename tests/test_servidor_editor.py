@@ -16,10 +16,10 @@ _spec.loader.exec_module(srv)
 
 
 def test_opcoes_lista_branca():
-    assert srv.opcoes_para_argv({}) == ["--modo", "exato"]
-    assert srv.opcoes_para_argv({"modo": "balanceada", "processos": 3, "limite_tempo": "60"}) == \
-        ["--modo", "balanceada", "--processos", "3", "--limite-tempo", "60.0"]
-    for ruim in ({"modo": "rm -rf"}, {"processos": 0}, {"processos": "x"}, {"saida": "/tmp"}):
+    assert srv.opcoes_para_argv({}) == ["--modo", "completa"]
+    assert srv.opcoes_para_argv({"modo": "sfo", "limite_tempo": "60"}) == \
+        ["--modo", "sfo", "--limite-tempo", "60.0"]
+    for ruim in ({"modo": "rm -rf"}, {"processos": 3}, {"limite_tempo": "x"}, {"saida": "/tmp"}):
         with pytest.raises(ValueError):
             srv.opcoes_para_argv(ruim)
 

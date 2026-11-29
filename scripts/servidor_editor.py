@@ -53,7 +53,7 @@ SAIDA = RAIZ / "resultados" / "editor"
 TEMPO_MAPA_S = 900                  # limite do gerar_mapa.py (1ª vez inclui o pré-processamento sem cache)
 TAM_MAX = 32 * 1024 * 1024          # bytes de corpo aceitos em POST
 LINHAS_LOG = 400                    # linhas de log devolvidas ao editor
-MODOS = ("exato", "balanceada", "grade")
+MODOS = ("completa", "sfo", "grade")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/csv", ".csv")
 
@@ -62,12 +62,11 @@ def opcoes_para_argv(op: dict) -> list[str]:
     """Opções do editor -> argumentos do rodar_fronteira.py. Só aceita a lista branca abaixo."""
     op = dict(op or {})
     argv: list[str] = []
-    modo = op.pop("modo", "exato")
+    modo = op.pop("modo", "completa")
     if modo not in MODOS:
         raise ValueError(f"modo inválido: {modo!r} (aceitos: {', '.join(MODOS)})")
     argv += ["--modo", modo]
-    for chave, flag, tipo, minimo in (("processos", "--processos", int, 1),
-                                      ("limite_tempo", "--limite-tempo", float, 1e-3),
+    for chave, flag, tipo, minimo in (("limite_tempo", "--limite-tempo", float, 1e-3),
                                       ("n_grade", "--n-grade", int, 2)):
         v = op.pop(chave, None)
         if v in (None, ""):
@@ -137,7 +136,7 @@ class Trabalho:
         self.proc = subprocess.Popen(self.cmd, cwd=RAIZ, env=env, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                      errors="replace", bufsize=1,
-                                     start_new_session=(os.name != "nt"))   # grupo próprio: cancelar mata os filhos (--processos)
+                                     start_new_session=(os.name != "nt"))   # grupo próprio: cancelar mata o processo e seus filhos
         threading.Thread(target=self._ler, daemon=True).start()
 
     def _ler(self):
@@ -161,7 +160,7 @@ class Trabalho:
     def cancelar(self):
         if self.proc.poll() is None:
             self.estado = "cancelado"
-            if os.name == "nt":       # árvore inteira (multiprocessing do --processos)
+            if os.name == "nt":       # árvore inteira do processo
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
             else:
                 os.killpg(self.proc.pid, signal.SIGTERM)

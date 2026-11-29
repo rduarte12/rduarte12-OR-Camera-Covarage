@@ -15,7 +15,7 @@ Gera o JSON de instância do solver (`src/cobertura/instancia.py`) a partir da f
 |---|---|---|
 | Gera o mesmo texto de "Exportar JSON do solver" e o SHA-256 (UTF-8) | `ui/solver.js` | SHA-256 enviado junto |
 | Confere o SHA-256, grava os bytes em `resultados/editor/instancias/<sha[:12]>/<nome>.json` | servidor | recusa se divergir |
-| Roda `python scripts/rodar_fronteira.py --instancia … --saida resultados/editor` + opções da lista branca (`--modo`, `--processos`, `--limite-tempo`) | servidor (subprocesso) | comando no diálogo e em `trabalho_editor.json` |
+| Roda `python scripts/rodar_fronteira.py --instancia … --saida resultados/editor` + opções da lista branca (`--modo`, `--limite-tempo`) | servidor (subprocesso) | comando no diálogo e em `trabalho_editor.json` |
 | Log ao vivo (polling de `/api/estado`, 1 s), cancelar (mata o grupo de processos) | ambos | `resultados/editor/logs/<id>.log` |
 | Mostra `fronteira.png`, tabela do `fronteira.csv`, `mapa_*.png`, links para todos os arquivos | `ui/solver.js` | pasta `resultados/editor/<nome>/<data>_<hash>/` |
 
@@ -42,7 +42,7 @@ Editor ↔ solver (com o servidor rodando; usa a planta exportada pelo teste ant
 python scripts/servidor_editor.py --sem-navegador &
 NODE_PATH=/tmp/pw/node_modules node editor/tests/e2e/e2e_solver.js /tmp/saida/planta.json /tmp/saida
 ```
-Confere a mensagem em `file://`, importa a planta, calcula (modo exato) pelo botão e passa se o resultado chegar ao
+Confere a mensagem em `file://`, importa a planta, calcula (modo completa) pelo botão e passa se o resultado chegar ao
 diálogo (tabela = `fronteira.csv`, figuras carregadas), se os SHA-256 do editor, do arquivo gravado e da exportação
 coincidirem e se não houver erro no console.
 
@@ -50,6 +50,6 @@ Tela de resultados (qualquer instância do solver, servidor rodando):
 ```
 NODE_PATH=/tmp/pw/node_modules node editor/tests/e2e/e2e_resultados.js instancias/sala.json /tmp/saida
 ```
-Calcula (modo exato) e passa se houver o botão "cobertura ≥ 99% da máxima", se o mapa do ponto padrão e de um ponto
+Calcula (modo completa) e passa se houver o botão "cobertura ≥ 99% da máxima", se o mapa do ponto padrão e de um ponto
 escolhido na lista carregarem, se as câmeras aparecerem pelo nome cadastrado do tipo com soma = nº de câmeras do
 ponto, se cada instalação expandida tiver ponto e ângulo e se não houver erro no console.

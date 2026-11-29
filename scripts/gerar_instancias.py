@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import numpy as np
 
 RAIZ = Path(__file__).resolve().parents[1]
 SEED = 0
@@ -18,10 +17,9 @@ TIPOS_INTERNOS = [  # sala e corredor
     {"nome": "padrao", "fov": 90, "alcance": 8.0, "custo": 350},
     {"nome": "tele", "fov": 60, "alcance": 12.0, "custo": 450},
 ]
-TIPOS_RUA = [  # sem o tipo de 25 m (longo_alcance, FOV 30°, R$ 600),
-    # que tornava o P(B) da rua intratável (gap de 460% em 120 s com h = 0,5 m)
-    {"nome": "padrao", "fov": 90, "alcance": 10.0, "custo": 350},
-    {"nome": "tele", "fov": 60, "alcance": 15.0, "custo": 450},
+TIPOS_RUA = [  # rua: só grande-angular e padrão
+    {"nome": "grande_angular", "fov": 110, "alcance": 5.0, "custo": 250},
+    {"nome": "padrao", "fov": 90, "alcance": 8.0, "custo": 350},
 ]
 
 
@@ -54,24 +52,24 @@ def corredor():
             # lados 20, 4, 16, 11, 4, 15 m -> U 8, 2, 6, 4, 2, 6; cada face do pilar (0,6 m) U = 2
             "regioes": _paredes(c, [8, 2, 6, 4, 2, 6]) + _paredes(pilar, [2, 2, 2, 2], "pilar"),
             "tipos": TIPOS_INTERNOS,
-            "discretizacao": {"h": 0.25, "delta_theta": 15}}
+            # malha e direções mais grossas que na sala (h = 0,5 m, Δθ = 30°): fronteira completa
+            # em cerca de 2 min com o GLPK
+            "discretizacao": {"h": 0.5, "delta_theta": 30}}
 
 
 def rua():
-    rng = np.random.default_rng(SEED)
-    c = [[0, 0], [100, 0], [100, 20], [0, 20]]
-    # 8 obstáculos 1 x 1 m (árvores, bancas) nas faixas de calçada (y em [0,5,2,5] e [17,5,19,5])
-    obst, xs = [], np.sort(rng.choice(np.arange(5, 95, 3), size=8, replace=False))
-    for i, x in enumerate(xs):
-        y0 = 1.5 if i % 2 == 0 else 17.5
-        obst.append([[float(x), y0], [float(x) + 1, y0], [float(x) + 1, y0 + 1], [float(x), y0 + 1]])
-    return {"nome": "rua", "perfil_solver": "rua", "unidade": "m", "seed": SEED, "contorno": c,
-            "obstaculos": obst,
-            # 11 posições por calçada (espaçamento 10 m, pontas incluídas)
-            "regioes": [{"id": "calcada_sul", "polilinha": [[0, 0], [100, 0]], "U": 11, "kappa": KAPPA},
-                        {"id": "calcada_norte", "polilinha": [[0, 20], [100, 20]], "U": 11, "kappa": KAPPA}],
+    # trecho de 30 x 8 m; três postes (círculos de raio 0,15 m) na calçada sul, 4 posições em volta
+    # de cada; calçada norte com 4 posições (pontas incluídas)
+    postes = [[5.0, 0.5, 0.15], [15.0, 0.5, 0.15], [25.0, 0.5, 0.15]]
+    return {"nome": "rua", "perfil_solver": "rua", "unidade": "m", "seed": SEED,
+            "contorno": [[0, 0], [30, 0], [30, 8], [0, 8]],
+            "obstaculos": [{"circulo": c} for c in postes],
+            # κ = 1 na rua: com κ = 3, vários P(B) não terminavam em 60 s
+            "regioes": [{"id": f"poste_{i + 1}", "circulo": c, "U": 4, "kappa": 1}
+                        for i, c in enumerate(postes)]
+                       + [{"id": "calcada_norte", "polilinha": [[0, 8], [30, 8]], "U": 4, "kappa": 1}],
             "tipos": TIPOS_RUA,
-            "discretizacao": {"h": 1.0, "delta_theta": 15}}  # h = 1 m (com 0,5 m o P(B) da rua ficava intratável)
+            "discretizacao": {"h": 1.0, "delta_theta": 30}}
 
 
 def main():

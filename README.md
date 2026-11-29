@@ -39,15 +39,14 @@ câmeras. O servidor só é aberto direto por `editor/index.html`.
 
 ```bash
 python scripts/rodar_fronteira.py --instancia instancias/sala.json
-python scripts/rodar_fronteira.py --instancia instancias/rua.json --modo balanceada --processos 3
+python scripts/rodar_fronteira.py --instancia instancias/rua.json --modo sfo
 ```
 
 | Opção | Padrão | O que faz |
 |---|---|---|
 | `--instancia ARQUIVO` | | planta a resolver (JSON); `--brinquedo` roda um exemplo de 6 quadrados conferido à mão |
-| `--modo` | `exato` | `exato`, `balanceada` ou `grade` |
-| `--processos N` | sequencial | no modo `balanceada`, resolve N orçamentos ao mesmo tempo |
-| `--limite-tempo S` | 600 | limite, em segundos, de cada problema enviado ao solver |
+| `--modo` | `completa` | `completa` (varredura completa), `sfo` (busca binária da Solução Factível Otimizada) ou `grade` |
+| `--limite-tempo S` | 900 | limite, em segundos, de cada problema enviado ao solver |
 | `--alfa-c A` | 0.99 | fração da cobertura máxima que define a cobertura quase total |
 | `--n-grade N` | 20 | no modo `grade`, quantos orçamentos testar |
 | `--saida PASTA` | `resultados/` | onde gravar os resultados |
@@ -61,7 +60,7 @@ A planta é um polígono com paredes e obstáculos opacos, dividido em quadrados
 um máximo de câmeras por posição, e informa um catálogo de tipos (ângulo de visão, alcance, custo).
 Câmeras fixas, já instaladas, entram como cobertura e custo dados.
 
-Uma configuração é uma posição, um tipo e uma direção (de grau à grau). Para cada configuração,
+Uma configuração é uma posição, um tipo e uma direção (de Δθ em Δθ graus, conforme a planta). Para cada configuração,
 isoladamente, o programa calcula quais quadrados ela vê por inteiro: o setor de visão intersectado com a
 região visível da posição. A tabela resultante passa por reduções que não mudam a resposta: saem as
 configurações que não veem nenhum quadrado, os quadrados que ninguém vê (a área deles continua no
@@ -111,7 +110,7 @@ O programa destaca quatro soluções:
 3. **Cobertura quase total** `(Ca, fa)`: a mais barata com cobertura de pelo menos 0,99 * F (`--alfa-c`).
    Os últimos pontos percentuais costumam custar caro, e esta solução mostra quanto se economiza
    abrindo mão deles.
-4. **Balanceada**: o ponto da fronteira de maior nota
+4. **Solução Factível Otimizada (SFO)**: o ponto da fronteira de maior nota
 
    ```
    g(c, f) = (f - f0) / (fa - f0) - (c - c0) / (Ca - c0)
@@ -119,8 +118,8 @@ O programa destaca quatro soluções:
 
    em que c e f são o custo e a cobertura do ponto. O primeiro termo é a fração do ganho de cobertura,
    entre o ponto base e a cobertura quase total, que o ponto já obteve; o segundo, a fração do gasto que
-   ele já consumiu. A balanceada é onde cada real a mais passa a render menos cobertura que a média do
-   caminho. Se nenhum ponto tem nota positiva, não há balanceada.
+   ele já consumiu. A SFO é onde cada real a mais passa a render menos cobertura que a média do
+   caminho. Se nenhum ponto tem nota positiva, não há SFO.
 
 A nota g é a curva de diferença do critério de Kneedle (Satopää et al., 2011) para achar a "ponta" de uma
 curva. Há duas adaptações deste projeto: a reta termina na cobertura quase total, e não na máxima, para
@@ -132,7 +131,7 @@ volta-se ao critério original.
 Os três modos usam P(B) e Q e o método epsilon-restrito: o orçamento vira uma restrição e cada P(B)
 resolvido dá um ponto da curva. Os modos diferem nos orçamentos testados.
 
-### Modo exato
+### Modo completa (varredura completa)
 
 Produz a fronteira completa, descendo o orçamento de ponto em ponto:
 
@@ -149,11 +148,15 @@ gravar o ponto base
 ```
 
 Como não existe custo entre B e o custo de x, nenhum ponto fica de fora. São um P e um Q por ponto da
-fronteira. Os destaques são calculados sobre a fronteira completa.
+fronteira, independentemente de dc. Os destaques são calculados sobre a fronteira completa.
 
-### Modo balanceada
+"Completa" não significa "exata" em sentido absoluto: a fronteira é a de Pareto do modelo
+discretizado (malha h, direções Δθ, posições candidatas) e só é provada quando todo P(B) e Q termina
+com status ótimo (mip_gap 1e-6). Um ponto que bate o limite de tempo fica marcado `limite_tempo`.
 
-Procura só a solução balanceada, sem calcular a fronteira inteira.
+### Modo sfo (busca binária adaptada)
+
+Procura só a Solução Factível Otimizada, sem calcular a fronteira inteira.
 
 **Fase 1: pontos de partida, todos com Q**, para que os destaques saiam com custo mínimo:
 
@@ -193,7 +196,7 @@ repetir:
 gravar os pontos visitados e o ponto base
 ```
 
-Se todo P(B) termina no ótimo, a balanceada é a mesma do modo exato: um intervalo só sai quando se prova
+Se todo P(B) termina no ótimo, a SFO é a mesma do modo completa: um intervalo só sai quando se prova
 que não tem nota maior, e isso vale mesmo quando P(m) devolve uma solução mais cara que o mínimo, porque
 o trecho [a, c] continua sendo examinado. Os outros três destaques também coincidem, porque passam pelo
 Q na fase 1. Os demais pontos gravados não passam pelo Q: a cobertura é a máxima para o orçamento
@@ -224,15 +227,17 @@ geometria exata, é sempre maior ou igual. O pré-processamento de cada planta f
 A planta é um JSON, gerado pelo editor ou escrito à mão, com: `contorno` (polígono externo),
 `obstaculos` (polígonos ou `{"circulo": [x, y, r]}`), `regioes` (cada uma com `id`, uma geometria
 `polilinha`, `circulo` ou `retangulo`, `U` posições candidatas e `kappa` câmeras por posição, padrão
-1), `tipos` (`nome`, `fov`, `alcance`, `custo`), `discretizacao` (`h`, `delta_theta`) e, opcionalmente,
-`cameras_fixas` (`id`, `ponto`, `tipo`, `theta`). Um poste precisa aparecer também em `obstaculos`. As
+1), `tipos` (`nome`, `fov`, `alcance`, `custo`, em reais, com até 2 casas decimais), `discretizacao` (`h`, `delta_theta`) e, opcionalmente,
+`cameras_fixas` (`id`, `ponto`, `tipo`, `theta` e, opcionalmente, `custo`). Custos decimais são
+convertidos em centavos na leitura (inteiros internamente, para que dc seja o mdc de inteiros) e
+voltam a reais nas saídas. Um poste precisa aparecer também em `obstaculos`. As
 regras completas estão no início de `src/cobertura/instancia.py`, e há plantas prontas em `instancias/`.
 
 ## Organização do código
 
 Em `src/cobertura/`: `instancia.py` lê e valida a planta; `geometria/` monta malha, posições,
 visibilidade, tabela de cobertura e reduções; `preprocessamento.py` junta essas etapas e guarda o cache;
-`modelo/` monta o programa inteiro e chama o GLPK; `epsilon.py` e `paralelo.py` implementam os modos;
+`modelo/` monta o programa inteiro e chama o GLPK; `epsilon.py` implementa os modos (execução sequencial);
 `pos/` calcula os destaques, grava os arquivos e desenha os gráficos. Em `scripts/` ficam
 `rodar_fronteira.py`, `servidor_editor.py`, `gerar_mapa.py`, `gerar_instancias.py` e dois utilitários
 dos testes do editor. O editor fica em `editor/` (sem compilação; usa Konva, em `editor/vendor/`). Os

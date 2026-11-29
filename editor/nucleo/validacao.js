@@ -10,6 +10,8 @@
 })(function (tipos, geometria, fronteira, posicoes) {
   'use strict';
   const inteiro = (x, min) => Number.isInteger(x) && x >= min;
+  /** Custo: número com até 2 casas decimais (centavos), como instancia.py::_casas_decimais. */
+  const centavos = (x) => Number.isFinite(x) && Math.abs(x * 100 - Math.round(x * 100)) < 1e-6;
   const fmt = (p) => `(${+p[0].toFixed(4)}, ${+p[1].toFixed(4)})`;
 
   /** Retângulo como em instancia.py::_retangulo (lados > 1e-9, ângulos retos com tol. relativa 1e-6). */
@@ -152,7 +154,7 @@
       nomes.add(t.nome);
       if (!(t.fov > 0 && t.fov <= 360)) add('V12', 'erro', null, `Tipo ${t.nome}: FOV deve estar em (0, 360].`);
       if (!(t.alcance > 0)) add('V12', 'erro', null, `Tipo ${t.nome}: alcance deve ser > 0.`);
-      if (!inteiro(t.custo, 1)) add('V12', 'erro', null, `Tipo ${t.nome}: custo deve ser inteiro > 0.`);
+      if (!(centavos(t.custo) && t.custo > 0)) add('V12', 'erro', null, `Tipo ${t.nome}: custo deve ser > 0, com até 2 casas decimais.`);
     }
     const disc = inst.discretizacao || {};
     if (!(disc.h > 0) || !(disc.delta_theta > 0)) add('V12', 'erro', null, 'Discretização: h e Δθ devem ser > 0.');
@@ -164,7 +166,7 @@
     for (const e of els) {
       if (e.tipo !== 'camera_fixa') continue;
       if (!tiposCam.some((t) => t.nome === e.camera)) add('V14', 'erro', e, `Câmera fixa ${e.id}: tipo "${e.camera}" não existe.`);
-      if (e.custo !== null && e.custo !== undefined && !inteiro(e.custo, 0)) add('V14', 'erro', e, `Câmera fixa ${e.id}: custo deve ser inteiro >= 0 (ou vazio = custo do tipo).`);
+      if (e.custo !== null && e.custo !== undefined && !(centavos(e.custo) && e.custo >= 0)) add('V14', 'erro', e, `Câmera fixa ${e.id}: custo deve ser >= 0, com até 2 casas decimais (ou vazio = custo do tipo).`);
       if (!Number.isFinite(e.theta)) add('V14', 'erro', e, `Câmera fixa ${e.id}: θ inválido.`);
       const p = e.ponto;
       if (!Array.isArray(p) || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) add('V14', 'erro', e, `Câmera fixa ${e.id}: ponto inválido.`);

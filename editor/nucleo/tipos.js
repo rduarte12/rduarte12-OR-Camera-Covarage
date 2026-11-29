@@ -45,7 +45,7 @@
    *   {id: string, tipo: "camera_fixa", ponto: Ponto, camera: string, theta: number, custo: number|null}
    * )} Elemento
    * "camera_fixa": camera = nome de um TipoCamera; theta em graus (0° = +x, anti-horário);
-   *   custo inteiro >= 0, ou null = custo do tipo.
+   *   custo >= 0 com até 2 casas decimais, ou null = custo do tipo.
    * "parede" com suporte null = parede solta (importada fora da fronteira): exige `polilinha`, gera erro V10.
    * "teto": vértices na ordem (xmin,ymin), (xmax,ymin), (xmax,ymax), (xmin,ymax) → nx ao longo de x.
    */
@@ -53,7 +53,7 @@
   /**
    * @typedef {Object} TipoCamera
    * @property {string} nome @property {number} fov  graus, (0, 360]
-   * @property {number} alcance  m, > 0  @property {number} custo  inteiro > 0
+   * @property {number} alcance  m, > 0  @property {number} custo  > 0, até 2 casas decimais
    */
 
   /**

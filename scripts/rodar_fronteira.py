@@ -2,7 +2,7 @@
 
 Exemplos:
     python scripts/rodar_fronteira.py --instancia instancias/sala.json
-    python scripts/rodar_fronteira.py --instancia instancias/rua.json --modo balanceada --processos 3
+    python scripts/rodar_fronteira.py --instancia instancias/rua.json --modo sfo
     python scripts/rodar_fronteira.py --brinquedo
 Saída: resultados/<nome>/<AAAAMMDD-HHMMSS>_<hash dos dados>/
 """
@@ -32,10 +32,8 @@ def main(argv=None):
     src.add_argument("--instancia", type=Path, help="arquivo JSON da instância")
     src.add_argument("--brinquedo", action="store_true",
                      help="exemplo pequeno (6 quadrados, 3 câmeras) usado para ilustrar o método")
-    ap.add_argument("--modo", choices=["exato", "grade", "balanceada"], default="exato",
+    ap.add_argument("--modo", choices=["completa", "grade", "sfo"], default="completa",
                     help="estratégia de escolha dos orçamentos (padrão: exato)")
-    ap.add_argument("--processos", type=int, default=None,
-                    help="balanceada: número de orçamentos resolvidos em paralelo")
     ap.add_argument("--limite-tempo", type=float, default=None,
                     help="segundos por subproblema P(B) ou Q (padrão: configs/solver.yaml)")
     ap.add_argument("--alfa-c", type=float, default=0.99,
@@ -54,8 +52,7 @@ def main(argv=None):
         nome, dados, perfil = a.instancia.stem, geo.dados, geo.perfil_solver
 
     cfg = carregar_config_solver(perfil, limite_tempo_s=a.limite_tempo)
-    fr = fronteira_epsilon(dados, cfg, modo=a.modo, n_grade=a.n_grade,
-                           processos=a.processos, alfa_C=a.alfa_c)
+    fr = fronteira_epsilon(dados, cfg, modo=a.modo, n_grade=a.n_grade, alfa_C=a.alfa_c)
     dest = destacar(fr.pontos, fr.alfa_C)
 
     pasta = a.saida / nome / f"{dt.datetime.now():%Y%m%d-%H%M%S}_{dados.hash()}"
@@ -65,7 +62,8 @@ def main(argv=None):
                for p in fr.pontos}
     exportar(dados, fr, pasta, f1_vis=vis, extra={"perfil_solver": perfil,
                                                 "argv": sys.argv[1:] if argv is None else list(argv)})
-    graficos.grafico_fronteira(fr, dest, titulo=nome, caminho=pasta / "fronteira.png")
+    graficos.grafico_fronteira(fr, dest, titulo=nome, caminho=pasta / "fronteira.png",
+                                escala_custo=int(dados.meta.get("escala_custo", 1)))
     graficos.grafico_tempos(fr, titulo=nome, caminho=pasta / "tempos.png")
     if "centros_quadrados" in dados.meta:
         for chave, p in dest.como_dict().items():

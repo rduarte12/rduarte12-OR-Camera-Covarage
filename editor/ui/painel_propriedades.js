@@ -213,7 +213,7 @@
         }), '0° = +x, anti-horário; setor centrado em θ (não precisa ser múltiplo de Δθ)'),
         C.linha('custo', C.campo('custo', el.custo === null || el.custo === undefined ? '' : String(el.custo), (t) => {
           if (t.trim() === '') return atualizar(el.id, { custo: null });
-          const c = C.lerInteiro(t); if (!(c >= 0)) return 'inteiro ≥ 0, ou vazio = custo do tipo';
+          const c = C.lerNumero(t); if (!(c >= 0 && Math.abs(c * 100 - Math.round(c * 100)) < 1e-6)) return '≥ 0 com até 2 casas decimais, ou vazio = custo do tipo';
           return atualizar(el.id, { custo: c });
         }, { placeholder: tipo ? `${tipo.custo} (do tipo)` : 'do tipo' }), 'vazio = custo do tipo; 0 = já instalada'),
         h('div.note', null, tipo

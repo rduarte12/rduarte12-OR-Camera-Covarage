@@ -1,5 +1,5 @@
 {
- "gerado_por": "scripts/gerar_fixtures_editor.py (cobertura 0.3.3)",
+ "gerado_por": "scripts/gerar_fixtures_editor.py (cobertura 0.7.0)",
  "caso": "diagonal",
  "instancia": {
   "nome": "diagonal",

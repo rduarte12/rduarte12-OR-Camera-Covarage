@@ -32,7 +32,7 @@ TEXTO, TEXTO2, GRADE = "#191919", "#666666", "#e6e6e6"
 ESTILO_DESTAQUE = {
     "maior_cobertura": ("Maior cobertura", LARANJA, "s"),
     "cobertura_alfa": ("Cobertura quase total", "#f2a600", "P"),   # amarelo + marcador próprio
-    "balanceada": ("Solução balanceada", VIOLETA, "D"),
+    "sfo": ("Solução Factível Otimizada", VIOLETA, "D"),
     "menor_orcamento": ("Menor orçamento", AQUA, "^"),
 }
 CORES_TIPO = [LARANJA, VIOLETA, AQUA, "#f2a600", "#ee7fac", "#008a17"]  # câmeras, por tipo
@@ -128,17 +128,24 @@ def _posicionar_rotulos(fig, ax, rotulos, xy_dados, xy_linha):
                     bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.85))
 
 
+def _custo_txt(dados, v):
+    e = int(dados.meta.get("escala_custo", 1)) if dados is not None else 1
+    return v if e == 1 else f"{v / e:.2f}"
+
+
 def grafico_fronteira(fr: Fronteira, destaques: Destaques | None = None, titulo: str = "",
-                      caminho=None, unidade_custo: str = "R$"):
+                      caminho=None, unidade_custo: str = "R$", escala_custo: int = 1):
     """Custo × cobertura em degraus, em todos os modos.
 
-    Semântica preservada: no modo exato o degrau é a fronteira de Pareto completa; nos demais
-    (balanceada, grade) ele só liga os orçamentos avaliados pela busca, e a legenda
+    Semântica preservada: no modo completa o degrau é a fronteira de Pareto completa; nos demais
+    (sfo, grade) ele só liga os orçamentos avaliados pela busca, e a legenda
     e o subtítulo dizem isso. Legenda fora da área do gráfico e rótulos posicionados sem
     sobreposição (_posicionar_rotulos)."""
     destaques = destaques or destacar(fr.pontos, fr.alfa_C)
     pts = fr.ordenada()
-    c = np.array([p.f2 for p in pts], dtype=float)
+    e = escala_custo                      # custos internos em 1/e reais (custos decimais: e = 100)
+    rs = (lambda v: v) if e == 1 else (lambda v: f"{v / e:.2f}")
+    c = np.array([p.f2 for p in pts], dtype=float) / e
     f = np.array([p.f1 for p in pts]) * 100
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
     exata = fr.exata()
@@ -158,7 +165,7 @@ def grafico_fronteira(fr: Fronteira, destaques: Destaques | None = None, titulo:
         for i, chave in enumerate(chaves):
             nome, cor, mk = ESTILO_DESTAQUE[chave]
             ms = 10 + 5 * (len(chaves) - 1 - i)
-            ax.plot(p.f2, p.f1 * 100, mk, ms=ms, color=cor, mec="white", mew=1.5, zorder=3 + i)
+            ax.plot(p.f2 / e, p.f1 * 100, mk, ms=ms, color=cor, mec="white", mew=1.5, zorder=3 + i)
     for chave, p in destaques.como_dict().items():   # legenda com marcadores de tamanho único
         if p is not None:
             nome, cor, mk = ESTILO_DESTAQUE[chave]
@@ -175,14 +182,14 @@ def grafico_fronteira(fr: Fronteira, destaques: Destaques | None = None, titulo:
     ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=min(3, n_leg),
               fontsize=8, labelcolor=TEXTO2, columnspacing=1.2, handletextpad=0.4)
     sub = "fronteira exata" if exata else f"modo {fr.modo}: orçamentos da busca, não a fronteira completa"
-    ax.set_title(f"{titulo}\n{len(pts)} pontos · Δc = {fr.delta_c} · {sub}".strip(),
+    ax.set_title(f"{titulo}\n{len(pts)} pontos · Δc = {rs(fr.delta_c)} · {sub}".strip(),
                  fontsize=10, color=TEXTO, loc="left")
     rotulos = []
     for pid, chaves in papeis.items():
         p = ponto_de[pid]
         nomes = "\n".join(nome_alfa(destaques.alfa_C) if k == "cobertura_alfa" else ESTILO_DESTAQUE[k][0]
                           for k in chaves)
-        rotulos.append((f"{nomes}\n{unidade_custo} {p.f2}; {p.f1*100:.1f}%", (p.f2, p.f1 * 100)))
+        rotulos.append((f"{nomes}\n{unidade_custo} {rs(p.f2)}; {p.f1*100:.1f}%", (p.f2 / e, p.f1 * 100)))
     # traçado do degrau amostrado (para os rótulos evitarem a linha)
     xs, ys = [], []
     for i in range(len(c) - 1):
@@ -276,7 +283,7 @@ def grafico_mapa(dados: DadosCobertura, ponto: PontoFronteira, titulo: str = "",
     ax.grid(False)
     ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.0, 1.0), labelcolor=TEXTO2)
     sufixo = f" + {len(fixas)} fixas" if fixas else ""
-    ax.set_title(f"{titulo}\ncusto {ponto.f2} · cobertura {ponto.f1*100:.1f}% · "
+    ax.set_title(f"{titulo}\ncusto {_custo_txt(dados, ponto.f2)} · cobertura {ponto.f1*100:.1f}% · "
                  f"{ponto.n_cameras} câmera{'s' if ponto.n_cameras != 1 else ''}{sufixo}".strip(), fontsize=10, color=TEXTO, loc="left")
     return _salvar(fig, caminho)
 

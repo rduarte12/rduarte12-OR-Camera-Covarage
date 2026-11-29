@@ -4,16 +4,16 @@
 - menor orçamento: menor custo com f₁ > 0.
 - cobertura_alfa (cobertura quase total): menor custo com f₁ >= α·F (F = cobertura máxima;
   α = ALFA_C = 0,99 por padrão; --alfa-c 1 dá o mesmo ponto que "maior cobertura"). É o custo
-  mínimo provado se a fronteira for exata ou se Q(α·F) tiver sido resolvido (modo balanceada);
+  mínimo provado se a fronteira for exata ou se Q(α·F) tiver sido resolvido (modo sfo);
   nos outros modos é limite superior.
-- balanceada (na literatura, "joelho"/knee point; critério de Kneedle, Satopää et al. 2011):
+- sfo, Solução Factível Otimizada (na literatura, "joelho"/knee point; critério de Kneedle, Satopää et al. 2011):
   com o ponto base (c₀, f₀) (só as câmeras fixas; (0, 0) sem fixas) e a referência
   (C_α, f_α) = cobertura_alfa, maximiza
       g(c, f) = (f - f₀)/(f_α - f₀) - (c - c₀)/(C_α - c₀),
   a distância acima da reta entre os dois pontos em eixos normalizados (invariante à unidade de
   custo). A referência é a cobertura quase total, e não a máxima, porque os últimos pontos
   percentuais costumam ser muito caros e deslocariam a escala. No exemplo de brinquedo ela
-  escolhe (3; 4). Se nenhum ponto ficar acima da reta, a balanceada é None.
+  escolhe (3; 4). Se nenhum ponto ficar acima da reta, a SFO é None.
 - Destaques ignoram o ponto base (status "-").
 """
 from __future__ import annotations
@@ -49,15 +49,15 @@ def ponto_referencia(pontos: list[PontoFronteira], alfa_C: float = ALFA_C) -> Po
 class Destaques:
     maior_cobertura: PontoFronteira | None
     menor_orcamento: PontoFronteira | None
-    balanceada: PontoFronteira | None
-    distancia_balanceada: float | None   # f̃ - c̃ da solução balanceada
+    sfo: PontoFronteira | None
+    distancia_sfo: float | None   # f̃ - c̃ da Solução Factível Otimizada (SFO)
     cobertura_alfa: PontoFronteira | None = None   # menor custo com f₁ >= α·F (= referência)
     alfa_C: float = ALFA_C
 
     def como_dict(self) -> dict[str, PontoFronteira | None]:
         """Ordem de exibição: do mais caro ao mais barato (um ponto pode ter mais de um papel)."""
         return {"maior_cobertura": self.maior_cobertura, "cobertura_alfa": self.cobertura_alfa,
-                "balanceada": self.balanceada, "menor_orcamento": self.menor_orcamento}
+                "sfo": self.sfo, "menor_orcamento": self.menor_orcamento}
 
     def rotulos(self, p: PontoFronteira) -> list[str]:
         """Todos os papéis do ponto p (comparação por identidade)."""

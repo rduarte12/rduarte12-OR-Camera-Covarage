@@ -45,13 +45,21 @@ def meta_execucao(dados: DadosCobertura, fr: Fronteira, extra: dict | None = Non
     }
 
 
+def _reais(dados: DadosCobertura, v):
+    """Custo interno -> reais (custos decimais são guardados em centavos; ver instancia.py)."""
+    e = int(dados.meta.get("escala_custo", 1))
+    if not np.isfinite(v):                    # B = inf (primeiro P(B))
+        return float(v)
+    return int(v) if e == 1 else round(float(v) / e, 2)
+
+
 def instalacao(dados: DadosCobertura, j: int) -> dict:
     """Uma câmera escolhida (coluna j de x): índices do modelo + dados legíveis.
     tipo_nome, ponto (coordenadas originais da posição, unidade da instância), regiao e custo só
     existem quando dados.meta os traz (instâncias com geometria); sintéticos ficam só com índices."""
     j = int(j)
     l, t = int(dados.pos_de_j[j]), int(dados.tipo_de_j[j])
-    d = {"j": j, "posicao": l, "tipo": t, "theta": float(dados.theta_de_j[j]), "custo": int(dados.custo[j])}
+    d = {"j": j, "posicao": l, "tipo": t, "theta": float(dados.theta_de_j[j]), "custo": _reais(dados, dados.custo[j])}
     m = dados.meta
     tipos = m.get("tipos")
     if tipos is not None and t < len(tipos) and "nome" in tipos[t]:
@@ -81,13 +89,13 @@ def exportar(dados: DadosCobertura, fr: Fronteira, pasta: str | Path,
         wr = csv.writer(fh)
         wr.writerow(COLUNAS)
         for p in fr.ordenada():
-            wr.writerow([p.iteracao, p.B, p.f2, f"{p.f1:.10f}",
+            wr.writerow([p.iteracao, _reais(dados, p.B), _reais(dados, p.f2), f"{p.f1:.10f}",
                          "" if f1_vis.get(p.iteracao) is None else f"{f1_vis[p.iteracao]:.10f}",
                          p.n_cameras, f"{p.z_P:.10f}", p.status_P, p.status_Q,
                          f"{p.tempo_P_s:.4f}", f"{p.tempo_Q_s:.4f}",
                          "+".join(dest.rotulos(p))])
 
-    meta["destaques"] = {k: (None if p is None else {"custo": p.f2, "f1": p.f1, "iteracao": p.iteracao})
+    meta["destaques"] = {k: (None if p is None else {"custo": _reais(dados, p.f2), "f1": p.f1, "iteracao": p.iteracao})
                          for k, p in dest.como_dict().items()}
     meta["destaques_alfa_C"] = dest.alfa_C
     meta["destaques_cobertura_alfa_exato"] = fr.exata() or bool(fr.info.get("C_origem", "").startswith("Q("))

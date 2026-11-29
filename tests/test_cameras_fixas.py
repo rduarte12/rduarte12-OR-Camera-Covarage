@@ -23,7 +23,7 @@ from cobertura.tipos import ConfigSolver, DadosCobertura
 
 RAIZ = Path(__file__).resolve().parents[1]
 REF = json.loads((Path(__file__).parent / "dados" / "referencia_sem_fixas.json").read_text(encoding="utf-8"))
-MODOS = ["exato", "balanceada", "grade"]
+MODOS = ["completa", "sfo", "grade"]
 
 
 def _resumo(fr):
@@ -31,7 +31,7 @@ def _resumo(fr):
 
 
 # ----------------------------------------------------------------------------- (i)
-@pytest.mark.parametrize("nome", ["sala", "rua"])
+@pytest.mark.parametrize("nome", ["sala", "corredor", "rua"])
 def test_i_hashes_iguais_referencia_sem_fixas(nome):
     geo = preprocessar(RAIZ / "instancias" / f"{nome}.json", usar_cache=False)
     r = REF["hashes_instancias"][nome]
@@ -48,7 +48,7 @@ def test_i_fronteiras_iguais_referencia_sem_fixas(ref):
     assert d.hash() == ref["hash"]
     fr = fronteira_epsilon(d, ConfigSolver(), modo=ref["modo"])
     # A referência foi gerada com outro solver (HiGHS). Onde Q(f̂, B) não é
-    # resolvido (balanceada), x* é qualquer ótimo de P(B) e seu custo depende do solver
+    # resolvido (sfo), x* é qualquer ótimo de P(B) e seu custo depende do solver
     # (ponto possivelmente fracamente dominado): nesses pontos compara-se só f₁ e status.
     # Pontos com Q resolvido são únicos no espaço dos objetivos e são comparados por inteiro.
     sem_q = [p.status_Q == "nao_resolvido" for p in fr.ordenada()]
@@ -58,11 +58,11 @@ def test_i_fronteiras_iguais_referencia_sem_fixas(ref):
         assert (o[1:] if livre else o) == (e[1:] if livre else e)
     assert fr.exata() == ref["exata"]
     ds = destacar(fr.pontos, fr.alfa_C)
-    assert (ds.balanceada and ds.balanceada.f2) == ref["balanceada"]
+    assert (ds.sfo and ds.sfo.f2) == ref["sfo"]
     assert ds.menor_orcamento.f2 == ref["menor"]
-    if ref["info_bal"] is not None:
-        assert fr.info["balanceada"]["custo"] == ref["info_bal"]["custo"]
-        assert fr.info["balanceada"]["g"] == pytest.approx(ref["info_bal"]["g"], abs=0)
+    if ref["info_sfo"] is not None:
+        assert fr.info["sfo"]["custo"] == ref["info_sfo"]["custo"]
+        assert fr.info["sfo"]["g"] == pytest.approx(ref["info_sfo"]["g"], abs=0)
 
 
 # ----------------------------------------------------------------------------- (ii) dados
@@ -121,11 +121,10 @@ def test_ii_fronteira_com_fixa_igual_forca_bruta(seed, custo_fixo):
     fg = fronteira_epsilon(d, ConfigSolver(), modo="grade", n_grade=4)
     assert set((p.f2, round(p.f1, 9)) for p in fg.pontos) <= set(esperado)
     assert fg.ordenada()[0].f2 == custo_fixo
-    # balanceada: mesmo ponto que destacar() na fronteira exata (reta a partir do ponto base)
-    for proc in (None, 1):
-        fbal = fronteira_epsilon(d, ConfigSolver(), modo="balanceada", processos=proc)
-        alvo = destacar(fr.pontos).balanceada
-        assert (fbal.info["balanceada"]["custo"] == alvo.f2) if alvo else True
+    # SFO: mesmo ponto que destacar() na fronteira exata (reta a partir do ponto base)
+    fbal = fronteira_epsilon(d, ConfigSolver(), modo="sfo")
+    alvo = destacar(fr.pontos).sfo
+    assert (fbal.info["sfo"]["custo"] == alvo.f2) if alvo else True
 
 
 def test_ii_orcamento_e_total_e_P_respeita_B():
@@ -212,7 +211,7 @@ def test_iii_fixa_na_quina_cobre_tudo_um_ponto(custo, c_esperado):
         fr = fronteira_epsilon(geo.dados, ConfigSolver(), modo=modo)
         assert [(p.f2, round(p.f1, 9)) for p in fr.pontos] == [(c_esperado, 1.0)]
         assert destacar(fr.pontos).maior_cobertura is None
-    fr = fronteira_epsilon(geo.dados, ConfigSolver(), modo="balanceada", processos=1)
+    fr = fronteira_epsilon(geo.dados, ConfigSolver(), modo="sfo")
     assert len(fr.pontos) == 1
 
 
@@ -226,9 +225,9 @@ BASE = {"id": "f1", "ponto": [1.0, 1.0], "tipo": "a", "theta": 0.0}
     ([{**BASE, "ponto": [1.0]}], "'ponto' deve ser"),
     ([BASE, {**BASE}], "id repetido"),
     ([{**BASE, "id": "sul"}], "id repetido"),
-    ([{**BASE, "custo": -1}], "'custo' deve ser inteiro >= 0"),
-    ([{**BASE, "custo": 1.5}], "'custo' deve ser inteiro >= 0"),
-    ([{**BASE, "custo": True}], "'custo' deve ser inteiro >= 0"),
+    ([{**BASE, "custo": -1}], "'custo' deve ser >= 0"),
+    ([{**BASE, "custo": 1.505}], "mais de 2 casas decimais"),
+    ([{**BASE, "custo": True}], "custo deve ser número"),
     ([{**BASE, "theta": "45"}], "'theta' deve ser real"),
     ([{k: v for k, v in BASE.items() if k != "theta"}], "faltando"),
     ([{**BASE, "fov": 90}], "chaves desconhecidas"),

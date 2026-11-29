@@ -258,7 +258,7 @@ test('câmera fixa: documento, exportação, importação e V14', () => {
   // V14
   let r = documento.aplicar(d, { tipo: 'atualizar_elemento', id: 'fixa_1', campos: { camera: 'nao_existe' } });
   r = documento.aplicar(r, { tipo: 'atualizar_elemento', id: 'fixa_2', campos: { custo: -1 } });
-  r = documento.aplicar(r, { tipo: 'adicionar_elemento', elemento: { tipo: 'camera_fixa', ponto: [9, 9], camera: 'padrao', theta: 0, custo: 2.5 } });
+  r = documento.aplicar(r, { tipo: 'adicionar_elemento', elemento: { tipo: 'camera_fixa', ponto: [9, 9], camera: 'padrao', theta: 0, custo: 2.505 } });
   const v14 = validacao.validar(r).filter((p) => p.codigo === 'V14');
   assert.deepStrictEqual(v14.map((p) => p.elemento), ['fixa_1', 'fixa_2', 'fixa_3', 'fixa_3']);
   assert.throws(() => exportar.paraInstancia(r), /V14/);

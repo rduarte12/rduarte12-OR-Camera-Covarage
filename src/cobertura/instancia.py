@@ -9,7 +9,7 @@
     {"id": "poste_1",    "circulo": [cx, cy, r],     "U": 4},
     {"id": "teto_1",     "retangulo": [[x, y] x 4],  "U": 6, "grade": [3, 2]}
   ],
-  "tipos": [{"nome": "...", "fov": 90, "alcance": 8, "custo": 350}],
+  "tipos": [{"nome": "...", "fov": 90, "alcance": 8, "custo": 350}],   # custo: até 2 casas decimais
   "discretizacao": {"h": 0.25, "delta_theta": 15},
   "cameras_fixas": [{"id": "fixa_1", "ponto": [x, y], "tipo": "padrao", "theta": 45.0, "custo": 0}]
 }
@@ -51,7 +51,7 @@ class TipoCamera:
     nome: str
     fov: float       # graus
     alcance: float   # unidades da planta
-    custo: int
+    custo: int          # unidade interna: reais * Instancia.escala_custo
 
 
 @dataclass
@@ -72,7 +72,7 @@ class CameraFixa:
     ponto: tuple[float, float]
     tipo: int                # índice em Instancia.tipos
     theta: float             # graus
-    custo: int               # >= 0
+    custo: int               # >= 0, na unidade interna (reais * escala_custo)
 
 
 @dataclass
@@ -87,6 +87,7 @@ class Instancia:
     seed: int = 0
     bruto: dict = field(default_factory=dict)
     cameras_fixas: list[CameraFixa] = field(default_factory=list)
+    escala_custo: int = 1          # custos internos = custo em reais * escala_custo (1 ou 100)
 
     def hash(self) -> str:
         texto = json.dumps(self.bruto, sort_keys=True, ensure_ascii=False)
@@ -139,7 +140,42 @@ def _inteiro(valor, nome: str, rid: str, minimo: int) -> int:
 CHAVES_FIXA = {"id", "ponto", "tipo", "theta", "custo"}
 
 
-def _cameras_fixas(lista, P, tipos: list[TipoCamera], ids: set) -> list[CameraFixa]:
+CASAS_CUSTO_MAX = 2   # custos com até 2 casas decimais (centavos)
+
+
+def _casas_decimais(v, onde: str) -> int:
+    """Número de casas decimais de um custo (0, 1 ou 2). Rejeita bool, não finitos e > 2 casas."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v):
+        raise ValueError(f"{onde}: custo deve ser número (recebido {v!r})")
+    if isinstance(v, int):
+        return 0
+    for k in range(CASAS_CUSTO_MAX + 1):
+        if abs(v * 10 ** k - round(v * 10 ** k)) < 1e-6:
+            return k
+    raise ValueError(f"{onde}: custo com mais de {CASAS_CUSTO_MAX} casas decimais ({v!r})")
+
+
+def escala_dos_custos(bruto: dict) -> int:
+    """1 se todos os custos (tipos e câmeras fixas) são inteiros; senão 100 (centavos).
+    Os custos são guardados internamente como inteiros (custo * escala): o ε-restrição e o
+    mdc Δc operam sempre sobre inteiros. Instâncias só com inteiros têm escala 1 (sem mudança)."""
+    casas = [_casas_decimais(t["custo"], f"tipo {t.get('nome')!r}") for t in bruto["tipos"]]
+    casas += [_casas_decimais(c["custo"], f"câmera fixa {c.get('id')!r}")
+              for c in bruto.get("cameras_fixas", []) if isinstance(c, dict) and "custo" in c]
+    return 100 if max(casas, default=0) > 0 else 1
+
+
+def custo_inteiro(v, escala: int) -> int:
+    """Custo em reais -> inteiro na unidade interna (1/escala)."""
+    return int(round(v * escala))
+
+
+def custo_em_reais(v, escala: int):
+    """Unidade interna -> reais. Escala 1 devolve o próprio inteiro (saídas idênticas às antigas)."""
+    return int(v) if escala == 1 else round(float(v) / escala, CASAS_CUSTO_MAX)
+
+
+def _cameras_fixas(lista, P, tipos: list[TipoCamera], ids: set, escala: int = 1) -> list[CameraFixa]:
     if not isinstance(lista, list):
         raise ValueError("'cameras_fixas' deve ser uma lista")
     nomes = {t.nome: k for k, t in enumerate(tipos)}
@@ -173,9 +209,14 @@ def _cameras_fixas(lista, P, tipos: list[TipoCamera], ids: set) -> list[CameraFi
         th = c["theta"]
         if isinstance(th, bool) or not isinstance(th, (int, float)) or not np.isfinite(th):
             raise ValueError(f"câmera fixa {cid}: 'theta' deve ser real (recebido {th!r})")
-        custo = c.get("custo", tipos[t].custo)
-        if isinstance(custo, bool) or not isinstance(custo, int) or custo < 0:
-            raise ValueError(f"câmera fixa {cid}: 'custo' deve ser inteiro >= 0 (recebido {custo!r})")
+        if "custo" in c:
+            bruto_c = c["custo"]
+            _casas_decimais(bruto_c, f"câmera fixa {cid}")
+            if bruto_c < 0:
+                raise ValueError(f"câmera fixa {cid}: 'custo' deve ser >= 0 (recebido {bruto_c!r})")
+            custo = custo_inteiro(bruto_c, escala)
+        else:
+            custo = tipos[t].custo
         res.append(CameraFixa(cid, ponto, t, float(th), custo))
     return res
 
@@ -191,7 +232,8 @@ def instancia_de_dict(bruto: dict) -> Instancia:
     P = contorno.difference(unary_union(obst)) if obst else contorno
     if not P.is_valid or P.area <= 0:
         raise ValueError("planta inválida: contorno/obstáculos geram região livre vazia ou inválida")
-    tipos = [TipoCamera(t["nome"], float(t["fov"]), float(t["alcance"]), int(t["custo"]))
+    escala = escala_dos_custos(bruto)      # custos decimais -> inteiros (ex.: 17.5 -> 1750)
+    tipos = [TipoCamera(t["nome"], float(t["fov"]), float(t["alcance"]), custo_inteiro(t["custo"], escala))
              for t in bruto["tipos"]]
     for t in tipos:
         if not (0 < t.fov <= 360 and t.alcance > 0 and t.custo > 0):
@@ -235,8 +277,8 @@ def instancia_de_dict(bruto: dict) -> Instancia:
                     raise ValueError(f"região {rid}: grade {nx}x{ny} = {nx * ny} != U = {U}")
                 reg.grade = (nx, ny)
         regioes.append(reg)
-    fixas = _cameras_fixas(bruto["cameras_fixas"], P, tipos, ids) if "cameras_fixas" in bruto else []
+    fixas = _cameras_fixas(bruto["cameras_fixas"], P, tipos, ids, escala) if "cameras_fixas" in bruto else []
     return Instancia(nome=bruto["nome"], P=P, regioes=regioes, tipos=tipos, h=float(d["h"]),
                      delta_theta=float(d["delta_theta"]),
                      perfil_solver=bruto.get("perfil_solver", "padrao"), seed=int(bruto.get("seed", 0)),
-                     bruto=bruto, cameras_fixas=fixas)
+                     bruto=bruto, cameras_fixas=fixas, escala_custo=escala)
