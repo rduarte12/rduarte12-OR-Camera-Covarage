@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<!-- Harness: vista + ferramentas isoladas dos painéis, com tests/ui/nucleo_mock.js cobrindo
+     o que ainda estiver em stub no núcleo. Abrir direto no navegador (file://). Cena = mockup_v1 (sala 14 × 9 m).
+     Parâmetros na URL: ?ferramenta=parede&sel=parede_2&cena=mockup|vazia  -->
+<head>
+<meta charset="utf-8">
+<title>Harness · vista e ferramentas</title>
+<style>
+  body { margin: 0; background: #1b1d21; color: #d7dbe0; font: 12.5px Inter, "Segoe UI", Roboto, Arial, sans-serif;
+         display: grid; grid-template-columns: 54px 966px; grid-template-rows: 778px 28px; }
+  #ferramentas { background: #25282d; padding-top: 8px; }
+  #ferramentas button { width: 42px; height: 42px; margin: 4px 6px; border: 0; border-radius: 6px; background: none; color: #cfd5dc; font-size: 11px; cursor: pointer; }
+  #ferramentas button.on { background: #2f6fde; color: #fff; }
+  #canvas { position: relative; overflow: hidden; background: #e9ecef; }
+  #status { grid-column: 1 / 3; background: #2f6fde; color: #fff; display: flex; gap: 26px; align-items: center; padding: 0 14px; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<nav id="ferramentas"></nav>
+<main id="canvas"></main>
+<footer id="status"></footer>
+<script src="../../vendor/konva-10.11.0.min.js"></script>
+<script src="../../nucleo/tipos.js"></script>
+<script src="../../nucleo/geometria.js"></script>
+<script src="../../nucleo/fronteira.js"></script>
+<script src="../../nucleo/snap.js"></script>
+<script src="../../nucleo/espacamento.js"></script>
+<script src="../../nucleo/posicoes.js"></script>
+<script src="../../nucleo/documento.js"></script>
+<script src="../../nucleo/historico.js"></script>
+<script src="../../nucleo/validacao.js"></script>
+<script src="../../nucleo/exportar.js"></script>
+<script src="nucleo_mock.js"></script>
+<script src="../../ui/store.js"></script>
+<script src="../../ui/vista.js"></script>
+<script src="../../ui/ferramentas/registro.js"></script>
+<script src="../../ui/ferramentas/selecionar.js"></script>
+<script src="../../ui/ferramentas/mover_vista.js"></script>
+<script src="../../ui/ferramentas/calibrar.js"></script>
+<script src="../../ui/ferramentas/contorno.js"></script>
+<script src="../../ui/ferramentas/obstaculo.js"></script>
+<script src="../../ui/ferramentas/poste.js"></script>
+<script src="../../ui/ferramentas/parede.js"></script>
+<script src="../../ui/ferramentas/teto.js"></script>
+<script src="../../ui/ferramentas/camera_fixa.js"></script>
+<script src="../../ui/ferramentas/medir.js"></script>
+<script>
+'use strict';
+(function () {
+  const E = Editor, q = new URLSearchParams(location.search);
+  // imagem sintética da planta (50 px/m, origem (100, 600) px) para exercitar a camada "imagem" e a calibração
+  function plantaSintetica() {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 700; const g = c.getContext('2d');
+    const P = (x, y) => [100 + x * 50, 600 - y * 50];
+    g.fillStyle = '#f4efe4'; g.fillRect(0, 0, 900, 700); g.strokeStyle = '#6b645a'; g.lineWidth = 8; g.beginPath();
+    [[0, 0], [14, 0], [14, 9], [5, 9], [5, 6], [0, 6]].forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.closePath(); g.stroke();
+    g.lineWidth = 4; g.beginPath(); g.moveTo(...P(9.5, 0)); g.lineTo(...P(9.5, 3.2)); g.stroke();
+    g.fillStyle = '#6b645a'; g.font = '15px Courier New'; g.fillText('SALA 01', ...P(6.5, 4.4)); g.font = '13px Courier New'; g.fillText('RECEPÇÃO', ...P(1.5, 3.4));
+    return c.toDataURL('image/png');
+  }
+  const doc = E.documento.novoDocumento({ nome: 'sala01' });
+  if (q.get('cena') !== 'vazia') {
+    doc.imagem = { nome_arquivo: 'planta_sintetica.png', sha256: 'sintetica', largura_px: 900, altura_px: 700, dados: plantaSintetica(), opacidade: 0.55, visivel: true };
+    doc.calibracao = { p1_px: [100, 640], p2_px: [800, 640], distancia_m: 14, m_por_px: 0.02, origem_px: [100, 600] };
+    const R = (U, kappa = 1, grade) => ({ U, kappa, ...(grade !== undefined ? { grade } : {}), espacamento: { modo: 'U' } });
+    doc.elementos = [
+      { id: 'contorno', tipo: 'contorno', vertices: [[0, 0], [14, 0], [14, 9], [5, 9], [5, 6], [0, 6]] },
+      { id: 'obst_1', tipo: 'obstaculo', vertices: [[8.7, 4.7], [9.3, 4.7], [9.3, 5.3], [8.7, 5.3]] },
+      { id: 'parede_1', tipo: 'parede', suporte: { elemento: 'contorno', s_ini: 0, s_fim: 2, sentido: 1, fechada: false }, regiao: R(2) },
+      { id: 'parede_2', tipo: 'parede', suporte: { elemento: 'contorno', s_ini: 12, s_fim: 16, sentido: 1, fechada: false }, regiao: R(3, 2) },
+      { id: 'parede_3', tipo: 'parede', suporte: { elemento: 'contorno', s_ini: 23, s_fim: 32, sentido: 1, fechada: false }, regiao: R(4) },
+      { id: 'parede_4', tipo: 'parede', suporte: { elemento: 'contorno', s_ini: 40, s_fim: 0, sentido: 1, fechada: false }, regiao: R(3) },
+      { id: 'teto_1', tipo: 'teto', retangulo: [[6.5, 2.5], [11.5, 2.5], [11.5, 7.5], [6.5, 7.5]], regiao: R(9, 1, null) },
+      { id: 'poste_1', tipo: 'poste', centro: [3, 3], raio: 0.3, regiao: R(4) },
+      { id: 'fixa_1', tipo: 'camera_fixa', ponto: [14, 9], camera: 'grande_angular', theta: 225, custo: 0 },
+    ];
+  }
+  const store = E.criarStore(doc); window.store = store;
+  E.vista.criar(document.getElementById('canvas'), store);
+  if (q.get('sel')) store.ui({ selecao: q.get('sel').split(',') });
+  if (q.get('ferramenta')) store.ui({ ferramenta: q.get('ferramenta') });
+
+  const nav = document.getElementById('ferramentas');
+  for (const [id, rot, at] of E.ferramentas.ORDEM) {
+    const b = document.createElement('button'); b.textContent = at; b.title = `${rot} (${at})`; b.dataset.id = id;
+    b.onclick = () => store.ui({ ferramenta: id }); nav.appendChild(b);
+  }
+  const marcar = () => nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.id === store.estado().ferramenta));
+  store.assinar(marcar); marcar();
+  const st = document.getElementById('status'), fmt = E.vista.aux.fmt;
+  E.vista.aoStatus((s) => {
+    st.innerHTML = '';
+    for (const t of [`Ferramenta: ${s.ferramenta} — ${s.dica}`, s.cursor_m ? `cursor (${fmt(s.cursor_m[0])}; ${fmt(s.cursor_m[1])}) m` : '', `snap: ${s.snap}`, `zoom ${fmt(s.zoom_pct, 0)}%`]) {
+      const sp = document.createElement('span'); sp.textContent = t; st.appendChild(sp);
+    }
+  });
+  document.addEventListener('keydown', (ev) => {   // mesmo comportamento de ui/app.js
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? store.refazer() : store.desfazer(); return; }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || document.activeElement.closest('input')) return;
+    const f = E.ferramentas.lista().find((x) => x.atalho.toLowerCase() === ev.key.toLowerCase());
+    if (f) store.ui({ ferramenta: f.id });
+  });
+})();
+</script>
+</body>
+</html>

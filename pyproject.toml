@@ -1,0 +1,25 @@
+[project]
+name = "cobertura-cameras"
+version = "0.6.0"
+description = "Cobertura 2D biobjetivo por câmeras: fronteira custo × cobertura via ε-restrito + PLI (GLPK)"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.13",
+  "shapely>=2.0",
+  "swiglpk>=5.0.12",   # GLPK 5.0 embutido na wheel (Linux, Windows, macOS); não precisa de glpsol
+  "matplotlib>=3.8",
+  "pyyaml>=6.0",
+]
+[project.optional-dependencies]
+teste = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

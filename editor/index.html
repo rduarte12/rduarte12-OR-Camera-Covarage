@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Editor de plantas · cobertura de câmeras</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<!-- Os 12 ids de seção abaixo são estáveis; ids internos (botões, entradas, status) estão listados em ui/app.js. -->
+<header id="barra-topo">
+  <div class="marca">Editor de plantas<small>cobertura de câmeras · v<span id="versao-editor">0.1</span></small></div>
+  <nav class="menus" id="menus">
+    <div class="menu"><button class="menu-titulo" type="button">Arquivo</button>
+      <div class="menu-itens">
+        <button type="button" data-acao="abrir_imagem">Abrir imagem…</button>
+        <button type="button" data-acao="abrir_projeto">Abrir projeto… <kbd>Ctrl+O</kbd></button>
+        <button type="button" data-acao="salvar_projeto">Salvar projeto <kbd>Ctrl+S</kbd></button>
+        <label class="opcao"><input type="checkbox" id="opcao-embutir-imagem" checked> embutir a imagem ao salvar</label>
+        <hr>
+        <button type="button" data-acao="importar_instancia">Importar instância (JSON do solver)…</button>
+        <button type="button" data-acao="exportar_instancia">Exportar JSON do solver <kbd>Ctrl+E</kbd></button>
+        <button type="button" data-acao="calcular_fronteira">Calcular fronteira… <kbd>Ctrl+Enter</kbd></button>
+        <hr>
+        <button type="button" data-acao="novo_documento">Novo documento</button>
+      </div></div>
+    <div class="menu"><button class="menu-titulo" type="button">Editar</button>
+      <div class="menu-itens">
+        <button type="button" data-acao="desfazer">Desfazer <kbd>Ctrl+Z</kbd></button>
+        <button type="button" data-acao="refazer">Refazer <kbd>Ctrl+Y</kbd></button>
+        <hr>
+        <button type="button" data-acao="remover_selecao">Remover selecionados <kbd>Del</kbd></button>
+        <button type="button" data-acao="limpar_selecao">Limpar seleção</button>
+      </div></div>
+    <div class="menu"><button class="menu-titulo" type="button">Exibir</button>
+      <div class="menu-itens">
+        <button type="button" data-acao="enquadrar">Enquadrar planta <kbd>Home</kbd></button>
+        <hr>
+        <button type="button" data-acao="camada:imagem">Imagem da planta</button>
+        <button type="button" data-acao="camada:grade">Grade</button>
+        <button type="button" data-acao="camada:geometria">Geometria</button>
+        <button type="button" data-acao="camada:regioes">Regiões</button>
+        <button type="button" data-acao="camada:previa">Prévia das posições</button>
+      </div></div>
+    <div class="menu"><button class="menu-titulo" type="button">Ajuda</button>
+      <div class="menu-itens">
+        <button type="button" data-acao="atalhos">Atalhos de teclado <kbd>?</kbd></button>
+        <button type="button" data-acao="sobre">Arquivos, validação e solver</button>
+      </div></div>
+  </nav>
+  <div class="sep"></div>
+  <button type="button" class="btn icone" id="btn-desfazer" data-acao="desfazer" title="Desfazer (Ctrl+Z)">↶</button>
+  <button type="button" class="btn icone" id="btn-refazer" data-acao="refazer" title="Refazer (Ctrl+Y)">↷</button>
+  <div class="espaco"></div>
+  <span id="estado-arquivo" class="estado-arquivo">sem título · não salvo</span>
+  <button type="button" class="btn" id="btn-abrir-imagem" data-acao="abrir_imagem">🖼 Abrir imagem</button>
+  <button type="button" class="btn" id="btn-abrir-projeto" data-acao="abrir_projeto">📂 Abrir projeto</button>
+  <button type="button" class="btn" id="btn-salvar-projeto" data-acao="salvar_projeto">💾 Salvar projeto</button>
+  <button type="button" class="btn" id="btn-importar-instancia" data-acao="importar_instancia">⤓ Importar instância</button>
+  <button type="button" class="btn pri" id="btn-exportar-instancia" data-acao="exportar_instancia">⤒ Exportar JSON do solver</button>
+  <button type="button" class="btn pri" id="btn-calcular-fronteira" data-acao="calcular_fronteira" title="roda o solver pelo servidor local (python scripts/servidor_editor.py)">▶ Calcular fronteira</button>
+  <input type="file" id="entrada-imagem" accept="image/*" hidden>
+  <input type="file" id="entrada-projeto" accept=".json,application/json" hidden>
+  <input type="file" id="entrada-instancia" accept=".json,application/json" hidden>
+</header>
+<nav id="ferramentas"></nav>
+<aside id="lado-esquerdo">
+  <section id="painel-elementos"></section>
+  <section id="painel-camadas"></section>
+  <section id="painel-escala"></section>
+</aside>
+<main id="canvas"></main>
+<aside id="lado-direito">
+  <section id="painel-propriedades"></section>
+  <section id="painel-instancia"></section>
+</aside>
+<section id="painel-validacao"></section>
+<footer id="barra-status">
+  <span id="status-ferramenta"></span>
+  <span id="status-cursor"></span>
+  <span id="status-snap"></span>
+  <span id="status-zoom"></span>
+  <span id="status-mensagem"></span>
+  <span id="status-versao" class="direita">compatível com o solver (inclui cameras_fixas)</span>
+</footer>
+<dialog id="dialogo"><form method="dialog"><div id="dialogo-corpo"></div>
+  <div class="dialogo-botoes"><button value="ok" class="btn pri">Fechar</button></div></form></dialog>
+<dialog id="dialogo-solver" class="dialogo-solver"><div id="dialogo-solver-corpo"></div>
+  <form method="dialog" class="dialogo-botoes"><button value="ok" class="btn">Fechar</button></form></dialog>
+
+<!-- A ordem de carga importa. Scripts clássicos (file:// não aceita ES modules). -->
+<script src="vendor/konva-10.11.0.min.js"></script>
+<script src="nucleo/tipos.js"></script>
+<script src="nucleo/geometria.js"></script>
+<script src="nucleo/fronteira.js"></script>
+<script src="nucleo/snap.js"></script>
+<script src="nucleo/espacamento.js"></script>
+<script src="nucleo/posicoes.js"></script>
+<script src="nucleo/documento.js"></script>
+<script src="nucleo/historico.js"></script>
+<script src="nucleo/validacao.js"></script>
+<script src="nucleo/exportar.js"></script>
+<script src="ui/store.js"></script>
+<script src="ui/vista.js"></script>
+<script src="ui/ferramentas/registro.js"></script>
+<script src="ui/ferramentas/selecionar.js"></script>
+<script src="ui/ferramentas/mover_vista.js"></script>
+<script src="ui/ferramentas/calibrar.js"></script>
+<script src="ui/ferramentas/contorno.js"></script>
+<script src="ui/ferramentas/obstaculo.js"></script>
+<script src="ui/ferramentas/poste.js"></script>
+<script src="ui/ferramentas/parede.js"></script>
+<script src="ui/ferramentas/teto.js"></script>
+<script src="ui/ferramentas/camera_fixa.js"></script>
+<script src="ui/ferramentas/medir.js"></script>
+<script src="ui/painel_comum.js"></script>
+<script src="ui/painel_elementos.js"></script>
+<script src="ui/painel_camadas.js"></script>
+<script src="ui/painel_escala.js"></script>
+<script src="ui/painel_propriedades.js"></script>
+<script src="ui/painel_instancia.js"></script>
+<script src="ui/painel_validacao.js"></script>
+<script src="ui/arquivos.js"></script>
+<script src="ui/solver.js"></script>
+<script src="ui/app.js"></script>
+</body>
+</html>

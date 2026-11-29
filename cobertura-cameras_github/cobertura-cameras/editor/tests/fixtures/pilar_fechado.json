@@ -1,0 +1,136 @@
+{
+ "gerado_por": "scripts/gerar_fixtures_editor.py (cobertura 0.3.3)",
+ "caso": "pilar_fechado",
+ "instancia": {
+  "nome": "pilar_fechado",
+  "perfil_solver": "padrao",
+  "unidade": "m",
+  "seed": 0,
+  "contorno": [
+   [
+    0,
+    0
+   ],
+   [
+    10,
+    0
+   ],
+   [
+    10,
+    8
+   ],
+   [
+    0,
+    8
+   ]
+  ],
+  "obstaculos": [
+   [
+    [
+     4,
+     3
+    ],
+    [
+     6,
+     3
+    ],
+    [
+     6,
+     5
+    ],
+    [
+     4,
+     5
+    ]
+   ]
+  ],
+  "regioes": [
+   {
+    "id": "pilar_faces",
+    "polilinha": [
+     [
+      4,
+      3
+     ],
+     [
+      6,
+      3
+     ],
+     [
+      6,
+      5
+     ],
+     [
+      4,
+      5
+     ],
+     [
+      4,
+      3
+     ]
+    ],
+    "U": 6,
+    "kappa": 1
+   }
+  ],
+  "tipos": [
+   {
+    "nome": "padrao",
+    "fov": 90,
+    "alcance": 8.0,
+    "custo": 350
+   }
+  ],
+  "discretizacao": {
+   "h": 0.25,
+   "delta_theta": 15
+  }
+ },
+ "esperado": {
+  "posicoes": [
+   [
+    4.0,
+    3.0
+   ],
+   [
+    5.333333333333333,
+    3.0
+   ],
+   [
+    6.0,
+    3.6666666666666665
+   ],
+   [
+    6.0,
+    5.0
+   ],
+   [
+    4.666666666666667,
+    5.0
+   ],
+   [
+    4.0,
+    4.333333333333333
+   ]
+  ],
+  "regiao": [
+   "pilar_faces",
+   "pilar_faces",
+   "pilar_faces",
+   "pilar_faces",
+   "pilar_faces",
+   "pilar_faces"
+  ],
+  "kappa": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  "descartados": [],
+  "area_P": 76.0,
+  "circulos_128": {}
+ }
+}

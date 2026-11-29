@@ -1,0 +1,11 @@
+# Versões exatas das dependências DIRETAS usadas nos experimentos (Python 3.13.18, Linux).
+# Dependências transitivas (pillow, fonttools etc.) ficam livres: algumas builds são específicas
+# de plataforma (ex.: pillow 13.0.0.post1 não existe para Windows). As versões efetivamente
+# instaladas são gravadas no meta.json de cada execução.
+numpy==2.5.3
+scipy==1.18.1
+shapely==2.2.0
+swiglpk==5.0.13   # GLPK 5.0 (biblioteca embutida)
+matplotlib==3.11.2
+PyYAML==6.0.3
+pytest==9.1.1
