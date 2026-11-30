@@ -4,6 +4,8 @@ Projeto final da disciplina de Pesquisa Operacional.
 
 Autores: Rafael Duarte, Pedro Kemp e Nicolas Scorza.
 
+link do github: https://github.com/rduarte12/rduarte12-OR-Camera-Covarage
+
 ## O que o projeto faz
 
 Dada a planta baixa de um ambiente (sala, corredor, trecho de rua), o projeto decide onde instalar
