@@ -1,7 +1,0 @@
-# Parâmetros do GLPK por perfil de instância (o perfil vem do campo "perfil_solver" da instância).
-padrao:
-  gap_relativo: 1.0e-6   # mip_gap: tolerância de otimalidade do branch-and-bound
-  limite_tempo_s: 600    # limite por P(B) ou Q
-sala:     {gap_relativo: 1.0e-6}
-corredor: {gap_relativo: 1.0e-6}
-rua:      {gap_relativo: 1.0e-3}
